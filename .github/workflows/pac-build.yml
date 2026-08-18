@@ -1,0 +1,59 @@
+name: PAC Package Builder
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pac-build.yml
+      - scripts/**
+      - generate-registry.js
+      - package.json
+  schedule:
+    - cron: '0 3 * * *'
+
+jobs:
+  build-packages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate real PAC package archives
+        env:
+          PAC_TARGETS: linux-amd64,linux-arm64
+        run: node scripts/build-pac-packages.mjs
+
+      - name: Refresh PAC registry metadata
+        run: node generate-registry.js
+
+      - name: Commit generated package metadata and archives
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/binaries registry.json
+          if git diff --cached --quiet; then
+            echo "No PAC package changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: refresh PAC package catalog"
+
+      - name: Push updated registry and packages
+        run: git push origin HEAD:${GITHUB_REF_NAME}
+
+      - name: Trigger Render redeploy
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+        run: curl -fsSL "$RENDER_DEPLOY_HOOK_URL" | head
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}

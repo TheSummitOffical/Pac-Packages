@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { fileURLToPath } from "url";
+import { execFileSync } from "child_process";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -72,23 +73,80 @@ function collectFiles(dir, base) {
   return files;
 }
 
+function parsePackageManifest(archivePath, archiveName) {
+  try {
+    const entries = execFileSync(
+      "tar",
+      ["-tzf", archivePath],
+      { encoding: "utf8" }
+    );
+
+    const manifestEntry = entries
+      .split(/\r?\n/)
+      .find(line => line.endsWith("/pac-manifest.json") || line === "pac-manifest.json");
+
+    if (!manifestEntry) {
+      return null;
+    }
+
+    const contents = execFileSync(
+      "tar",
+      ["-xOf", archivePath, manifestEntry],
+      { encoding: "utf8" }
+    );
+
+    const manifest = JSON.parse(contents);
+    const packageName = manifest.name || archiveName.replace(/\.tgz$/, "");
+
+    return {
+      name: packageName,
+      version: manifest.version || "latest",
+      os: manifest.os || "linux",
+      architecture: manifest.architecture || "amd64",
+      executable: manifest.executable || "",
+      dependencies: manifest.dependencies || [],
+      ...manifest
+    };
+  } catch {
+    return null;
+  }
+}
+
 const packages = {};
 
 for (const item of fs.readdirSync(binaryDir)) {
   const full = path.join(binaryDir, item);
 
   if (fs.statSync(full).isDirectory()) {
+    const manifestPath = path.join(full, "pac-manifest.json");
+    const manifest = fs.existsSync(manifestPath)
+      ? JSON.parse(fs.readFileSync(manifestPath, "utf8"))
+      : {};
+
     packages[item] = {
       type: "directory",
+      name: manifest.name || item,
+      version: manifest.version || "latest",
+      os: manifest.os || "linux",
+      architecture: manifest.architecture || "amd64",
+      executable: manifest.executable || "",
+      dependencies: manifest.dependencies || [],
       files: collectFiles(full, full)
     };
   }
 
   else if (item.endsWith(".tgz")) {
     const name = item.replace(/\.tgz$/, "");
+    const archiveMeta = parsePackageManifest(full, name) || {};
 
     packages[name] = {
       type: "archive",
+      name: archiveMeta.name || name,
+      version: archiveMeta.version || "latest",
+      os: archiveMeta.os || "linux",
+      architecture: archiveMeta.architecture || "amd64",
+      executable: archiveMeta.executable || "",
+      dependencies: archiveMeta.dependencies || [],
       file: item,
       size: fs.statSync(full).size,
       sha256: hash(full)
