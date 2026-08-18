@@ -132,6 +132,14 @@ app.get("/packages/:pkg/:file", (req, res) => {
   const pkg = req.params.pkg;
   const file = req.params.file;
 
+  const packagePath = path.join(
+    __dirname,
+    "packages",
+    "binaries",
+    pkg,
+    file
+  );
+
   const archivePath = path.join(
     __dirname,
     "packages",
@@ -139,14 +147,18 @@ app.get("/packages/:pkg/:file", (req, res) => {
     file
   );
 
-  if (!fs.existsSync(archivePath)) {
+  const resolvedPath = fs.existsSync(packagePath)
+    ? packagePath
+    : archivePath;
+
+  if (!fs.existsSync(resolvedPath)) {
     return res.status(404).json({
       error: "Package archive not found"
     });
   }
 
   res.download(
-    archivePath,
+    resolvedPath,
     file
   );
 });
