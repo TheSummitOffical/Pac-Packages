@@ -1,0 +1,18 @@
+{
+  "name": "pac-registry",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js",
+    "build": "node generate-registry.js"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "canfile": "^1.3.1",
+    "express": "^5.2.1",
+    "multer": "^2.2.0"
+  }
+}
